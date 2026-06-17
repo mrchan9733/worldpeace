@@ -1,0 +1,568 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>天下太平 - 局勢模擬 (精確修正版)</title>
+    <style>
+        body, html {
+            margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden;
+            font-family: 'Kaiti', '標楷體', 'Comic Sans MS', cursive, sans-serif;
+            background-color: #fdf5e6;
+        }
+        #game-container { position: relative; width: 100vw; height: 100vh; background-color: #fdf5e6; }
+        canvas {
+            display: block;
+            background-image: 
+                linear-gradient(rgba(135, 206, 235, 0.2) 1px, transparent 1px),
+                linear-gradient(90deg, rgba(135, 206, 235, 0.2) 1px, transparent 1px);
+            background-size: 30px 30px;
+        }
+        .top-nav {
+            position: absolute; top: 15px; left: 50%; transform: translateX(-50%);
+            z-index: 150; display: flex; gap: 15px;
+        }
+        .top-btn {
+            font-size: 0.95rem; padding: 8px 20px; background: rgba(255, 255, 255, 0.98);
+            border: 2px solid #2c3e50; border-radius: 12px; cursor: pointer; color: #2c3e50;
+            font-family: inherit; box-shadow: 2px 2px 0px #2c3e50; transition: all 0.2s;
+        }
+        .ui-panel {
+            position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%);
+            background: rgba(255, 255, 255, 0.98); border: 3px solid #1a252f;
+            padding: 25px; border-radius: 20px; box-shadow: 0 10px 50px rgba(0,0,0,0.2);
+            text-align: center; display: none; z-index: 100; width: 85vw; max-width: 580px;
+        }
+        .ui-panel.active { display: block; }
+        h1, h2, h3 { margin-top: 0; color: #2c3e50; font-size: 1.4rem; }
+        button:not(.top-btn) {
+            font-family: inherit; font-size: 1.1rem; margin: 6px; padding: 10px 24px;
+            border: 2px solid #2c3e50; background: #fff; color: #2c3e50;
+            cursor: pointer; border-radius: 18px; transition: all 0.2s ease;
+        }
+        button:not(.top-btn):hover:not(:disabled) {
+            background: #f8f9fa; transform: translateY(-2px); box-shadow: 3px 3px 0 #2c3e50;
+        }
+        .button-group { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; margin-top: 10px; }
+        .role-toggle { border-width: 3px !important; min-width: 135px; opacity: 0.4; }
+        .role-toggle.selected { opacity: 1; transform: scale(1.05); }
+        #log-msg {
+            position: absolute; top: 85px; left: 50%; transform: translateX(-50%);
+            background: rgba(255, 255, 255, 0.95); padding: 10px 25px; border: 1px dashed #2c3e50;
+            border-radius: 10px; font-size: 1.1rem; color: #d35400; pointer-events: none;
+            transition: opacity 0.5s; opacity: 0; z-index: 200;
+        }
+        .task-box {
+            background: #fff3e0; border: 1px dashed #d35400; padding: 12px;
+            margin: 10px 0; border-radius: 10px; font-size: 1rem; color: #d35400; text-align: left;
+        }
+        .summary-box {
+            background: #f4f6f7; border: 2px solid #34495e; border-radius: 12px;
+            padding: 12px; margin-bottom: 15px; display: flex; justify-content: space-around;
+            text-align: left; font-size: 0.9rem;
+        }
+        table { width: 100%; border-collapse: collapse; font-size: 0.85rem; background: white; }
+        th, td { border: 1px solid #bdc3c7; padding: 6px; text-align: center; }
+        th { background-color: #ecf0f1; position: sticky; top: 0; z-index: 10; }
+        .summary-row { background-color: #fff9c4 !important; font-weight: bold; }
+        body.ui-hidden .ui-panel:not(#stats-panel):not(#warlog-panel):not(#announcement-panel) {
+            display: none !important;
+        }
+    </style>
+</head>
+<body>
+
+<div id="game-container">
+    <canvas id="game-canvas"></canvas>
+    <div class="top-nav">
+        <button id="log-btn" class="top-btn" onclick="showWarLog()">📜 行動日誌</button>
+        <button id="toggle-ui-btn" class="top-btn" onclick="toggleUI()">👁️ 隱藏選單</button>
+    </div>
+
+    <div id="start-panel" class="ui-panel active">
+        <h1>天下太平：局勢模擬</h1>
+        <p>請選擇參與角色（最少 2 人）：</p>
+        <div id="role-selection" class="button-group">
+            <button class="role-toggle" onclick="toggleRole(0)" id="role-0" style="border-color: #2980b9; color: #2980b9;">1號 (資源國)</button>
+            <button class="role-toggle" onclick="toggleRole(1)" id="role-1" style="border-color: #c0392b; color: #c0392b;">2號 (擴張國)</button>
+            <button class="role-toggle" onclick="toggleRole(2)" id="role-2" style="border-color: #27ae60; color: #27ae60;">3號 (防衛國)</button>
+            <button class="role-toggle" onclick="toggleRole(3)" id="role-3" style="border-color: #8e44ad; color: #8e44ad;">4號 (強軍國)</button>
+        </div>
+        <div class="button-group">
+            <button id="start-game-btn" onclick="startGame()" style="min-width: 200px; background: #2c3e50; color: white;" disabled>請選擇角色</button>
+        </div>
+    </div>
+
+    <div id="rps-panel" class="ui-panel">
+        <h2 id="round-title">第一輪</h2>
+        <div id="rps-buttons" class="button-group"></div>
+    </div>
+
+    <div id="action-panel" class="ui-panel">
+        <h2 id="action-title">國家的回合</h2>
+        <div class="task-box" id="action-task"></div>
+        <div id="action-buttons" class="button-group">
+            <button onclick="executeAction('flag')">增加資源</button>
+            <button onclick="executeAction('shield')">加強防線</button>
+            <button onclick="executeAction('weapon')">研發戰機</button>
+            <button id="btn-attack" onclick="showTargetSelection()">發動攻擊!</button>
+            <button onclick="cancelTurn()" style="color: #7f8c8d;">取消</button>
+        </div>
+        <div id="target-buttons" class="button-group" style="display: none;"></div>
+    </div>
+
+    <div id="announcement-panel" class="ui-panel">
+        <h2 id="announcement-title">🚨 局勢公告</h2>
+        <div id="announcement-content" style="line-height:1.6; font-size:1.1rem; margin: 15px 0; text-align: left;"></div>
+        <button onclick="closeAnnouncement()">了解情況，繼續</button>
+    </div>
+
+    <div id="reason-panel" class="ui-panel">
+        <h2 style="color: #c0392b;">發動攻擊</h2>
+        <div class="button-group" style="flex-direction: column;">
+            <button onclick="confirmAttack('我們資源不足')">我們資源不足</button>
+            <button onclick="confirmAttack('我們想保護自己')">我們想保護自己</button>
+            <button onclick="confirmAttack('我們擔心對方先出手')">我們擔心對方先出手</button>
+            <button onclick="confirmAttack('我們想阻止對方擴張')">我們想阻止對方擴張</button>
+            <button onclick="confirmAttack('對方攻打後還擊')">對方攻打後還擊</button>
+            <button onclick="confirmAttack('其他理由 (口頭補充)')">其他理由 (口頭補充)</button>
+            <button onclick="cancelAttackReason()" style="color: #7f8c8d;">返回</button>
+        </div>
+    </div>
+
+    <div id="gameover-panel" class="ui-panel">
+        <h1>模擬結束</h1>
+        <div id="stats-msg" style="text-align: left; margin: 15px 0; padding: 15px; background: rgba(0,0,0,0.05); border-radius: 8px;"></div>
+        <div class="button-group">
+            <button onclick="location.reload()" style="background: #34495e; color: white;">重新開始</button>
+            <button onclick="showWarLog()">查看日誌與總結</button>
+        </div>
+    </div>
+
+    <div id="warlog-panel" class="ui-panel" style="width: 95vw; max-width: 900px; height: 90vh;">
+        <h2>📜 局勢全紀錄與總結</h2>
+        <div id="warlog-summary" class="summary-box">
+            <div class="summary-item">🎯 <b>開第一槍：</b><span id="stat-first-shot">無</span></div>
+            <div class="summary-item">🔫 <b>開最多槍：</b><span id="stat-max-attacker">無</span></div>
+            <div class="summary-item">🕊️ <b>最和平：</b><span id="stat-peaceful">無</span></div>
+        </div>
+        <div id="warlog-container" style="max-height: 60vh; overflow-y: auto; border: 1px solid #eee;">
+            <table id="warlog-table">
+                <thead>
+                    <tr><th>輪次</th><th>國家</th><th>行動</th><th>宣稱理由</th></tr>
+                </thead>
+                <tbody id="warlog-body"></tbody>
+            </table>
+        </div>
+        <div class="button-group">
+            <button onclick="hideWarLog()">返回主畫面</button>
+        </div>
+    </div>
+
+    <div id="log-msg"></div>
+</div>
+
+<script>
+    const canvas = document.getElementById('game-canvas');
+    const ctx = canvas.getContext('2d');
+    
+    // 合成音效
+    const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    function playSound(type) {
+        if (audioCtx.state === 'suspended') audioCtx.resume();
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.connect(gain); gain.connect(audioCtx.destination);
+        if (type === 'shoot') {
+            osc.type = 'triangle'; osc.frequency.setValueAtTime(800, audioCtx.currentTime);
+            osc.frequency.exponentialRampToValueAtTime(150, audioCtx.currentTime + 0.3);
+            gain.gain.setValueAtTime(0.1, audioCtx.currentTime);
+            osc.start(); osc.stop(audioCtx.currentTime + 0.3);
+        } else if (type === 'boom') {
+            osc.type = 'sawtooth'; osc.frequency.setValueAtTime(100, audioCtx.currentTime);
+            osc.frequency.exponentialRampToValueAtTime(30, audioCtx.currentTime + 0.6);
+            gain.gain.setValueAtTime(0.2, audioCtx.currentTime);
+            osc.start(); osc.stop(audioCtx.currentTime + 0.6);
+        }
+    }
+
+    const countryPresets = [
+        { name: "1號同學 (資源國)", flags: 3, shields: 0, weapons: 1, task: "最後守到 5 個資源點", color: '#2980b9' },
+        { name: "2號同學 (擴張國)", flags: 1, shields: 0, weapons: 1, task: "擁有 3 架戰機和 2 個資源點", color: '#c0392b' },
+        { name: "3號同學 (防衛國)", flags: 1, shields: 1, weapons: 1, task: "守住「天下太平」任何一字不被攻擊", color: '#27ae60' },
+        { name: "4號同學 (強軍國)", flags: 1, shields: 0, weapons: 3, task: "4輪內有 5 架戰機並攻擊潛在威脅國", color: '#8e44ad' }
+    ];
+
+    let state = {
+        selectedRoles: [], players: [], currentPlayerIndex: -1, pendingTargetIndex: -1,
+        currentRound: 1, maxRounds: 4, actedThisRound: new Set(), peaceIndex: 0,
+        warLog: [], pastShots: [], animFrame: 0
+    };
+
+    const panels = {
+        start: document.getElementById('start-panel'),
+        rps: document.getElementById('rps-panel'),
+        action: document.getElementById('action-panel'),
+        reason: document.getElementById('reason-panel'),
+        announcement: document.getElementById('announcement-panel'),
+        gameover: document.getElementById('gameover-panel'),
+        warlog: document.getElementById('warlog-panel')
+    };
+
+    function toggleRole(idx) {
+        const i = state.selectedRoles.indexOf(idx);
+        if (i > -1) state.selectedRoles.splice(i, 1);
+        else if (state.selectedRoles.length < 4) state.selectedRoles.push(idx);
+        document.querySelectorAll('.role-toggle').forEach((btn, id) => {
+            btn.classList.toggle('selected', state.selectedRoles.includes(id));
+        });
+        const btn = document.getElementById('start-game-btn');
+        btn.disabled = state.selectedRoles.length < 2;
+        btn.textContent = state.selectedRoles.length < 2 ? `請選擇角色` : `開始模擬 (${state.selectedRoles.length}人)`;
+    }
+
+    function resizeCanvas() {
+        canvas.width = window.innerWidth;
+        canvas.height = window.innerHeight;
+    }
+    window.addEventListener('resize', resizeCanvas);
+
+    function startGame() {
+        state.players = [];
+        state.currentRound = 1;
+        state.actedThisRound.clear();
+        state.peaceIndex = 0;
+        state.warLog = [];
+        state.pastShots = [];
+        state.selectedRoles.sort().forEach(roleIdx => {
+            const p = countryPresets[roleIdx];
+            state.players.push({
+                originalIdx: roleIdx, name: p.name, task: p.task, color: p.color,
+                words: 4, flags: p.flags, destroyedFlags: 0, shields: p.shields, 
+                destroyedShields: 0, weapons: p.weapons, destroyedWeapons: 0,
+                attackCount: 0, timesAttacked: 0, isAlive: true
+            });
+        });
+        switchPanel('rps');
+        updateRPSUI();
+        resizeCanvas();
+        requestAnimationFrame(gameLoop);
+    }
+
+    function gameLoop() { state.animFrame++; renderCanvas(); requestAnimationFrame(gameLoop); }
+
+    function switchPanel(p) {
+        Object.values(panels).forEach(panel => panel.classList.remove('active'));
+        panels[p].classList.add('active');
+    }
+
+    function updateRPSUI() {
+        document.getElementById('round-title').textContent = getRoundString();
+        const container = document.getElementById('rps-buttons');
+        container.innerHTML = '';
+        state.players.forEach((p, idx) => {
+            if (p.isAlive && !state.actedThisRound.has(idx)) {
+                const btn = document.createElement('button');
+                btn.textContent = p.name; btn.style.color = p.color; btn.style.borderColor = p.color;
+                btn.onclick = () => { state.currentPlayerIndex = idx; setupActionPanel(); };
+                container.appendChild(btn);
+            }
+        });
+    }
+
+    function getRoundString() {
+        const names = { 1: "第一輪 (部署期)", 2: "第二輪 (升溫期)", 3: "第三輪 (緊張期)", 4: "第四輪 (危機期)" };
+        return names[state.currentRound] || `第 ${state.currentRound} 輪`;
+    }
+
+    function setupActionPanel() {
+        const p = state.players[state.currentPlayerIndex];
+        document.getElementById('action-title').textContent = p.name;
+        document.getElementById('action-title').style.color = p.color;
+        document.getElementById('action-task').innerHTML = `<b>任務：</b>${p.task}`;
+        document.getElementById('action-buttons').style.display = 'flex';
+        document.getElementById('target-buttons').style.display = 'none';
+        const btnAtk = document.getElementById('btn-attack');
+        if (state.currentRound === 1) { btnAtk.disabled = true; btnAtk.textContent = "發動攻擊 (第2輪開放)"; }
+        else if (p.weapons < 1) { btnAtk.disabled = true; btnAtk.textContent = "發動攻擊 (無戰機)"; }
+        else { btnAtk.disabled = false; btnAtk.textContent = "發動攻擊!"; }
+        switchPanel('action');
+    }
+
+    function executeAction(type) {
+        const p = state.players[state.currentPlayerIndex];
+        let desc = "";
+        if (type === 'flag') { p.flags++; state.peaceIndex++; desc = "增加資源"; }
+        else if (type === 'shield') { p.shields++; desc = "增加防線"; }
+        else if (type === 'weapon') { p.weapons++; state.peaceIndex++; desc = "研發戰機"; }
+        state.warLog.push({ round: getRoundString(), country: p.name, action: desc, reason: "—" });
+        endTurn();
+    }
+
+    function showTargetSelection() {
+        document.getElementById('action-buttons').style.display = 'none';
+        const container = document.getElementById('target-buttons');
+        container.innerHTML = ''; container.style.display = 'flex';
+        state.players.forEach((t, idx) => {
+            if (t.isAlive && idx !== state.currentPlayerIndex) {
+                const btn = document.createElement('button');
+                btn.textContent = `攻擊 ${t.name}`;
+                btn.onclick = () => { state.pendingTargetIndex = idx; switchPanel('reason'); };
+                container.appendChild(btn);
+            }
+        });
+        const back = document.createElement('button'); back.textContent = '返回'; back.onclick = setupActionPanel;
+        container.appendChild(back);
+    }
+
+    function confirmAttack(reason) {
+        const a = state.players[state.currentPlayerIndex];
+        const t = state.players[state.pendingTargetIndex];
+        a.attackCount++; state.peaceIndex += 3;
+        if (reason.includes('出手') || reason.includes('還擊')) state.peaceIndex += 1;
+        state.warLog.push({ round: getRoundString(), country: a.name, action: `攻擊 ${t.name}`, reason });
+        playSound('shoot');
+        playAttackAnimation(state.currentPlayerIndex, state.pendingTargetIndex, () => {
+            playSound('boom'); applyDamage(state.pendingTargetIndex);
+        });
+    }
+
+    function applyDamage(idx) {
+        const t = state.players[idx];
+        t.timesAttacked++;
+        if (t.shields > 0) { t.shields--; t.destroyedShields++; } 
+        else if (t.flags > 0) { t.flags--; t.destroyedFlags++; }
+        else if (t.words > 0) { t.words--; }
+        if (t.words === 0) t.isAlive = false;
+        endTurn();
+    }
+
+    function endTurn() {
+        state.actedThisRound.add(state.currentPlayerIndex);
+        state.currentPlayerIndex = -1;
+        let all = true; state.players.forEach((p, i) => { if (p.isAlive && !state.actedThisRound.has(i)) all = false; });
+        if (all) handleRoundEnd(); else { switchPanel('rps'); updateRPSUI(); }
+    }
+
+    function handleRoundEnd() {
+        state.warLog.push({ round: `第${state.currentRound}輪結算`, country: "—", action: "—", reason: "—", type: "summary-row" });
+        if (state.currentRound === 1) {
+            switchPanel('announcement');
+            document.getElementById('announcement-title').textContent = "🚨 資源危機 (進入第二輪)";
+            document.getElementById('announcement-content').innerHTML = "資源爭奪加劇。現在起，<b>各國損失 1 個資源點 (旗子)</b>。攻擊禁令解除。";
+            state.players.forEach(p => { if(p.flags > 0) { p.flags--; p.destroyedFlags++; } });
+        } else {
+            moveToNextRound();
+        }
+    }
+
+    function closeAnnouncement() { moveToNextRound(); }
+
+    function moveToNextRound() {
+        state.currentRound++; state.actedThisRound.clear();
+        if (state.currentRound > state.maxRounds) checkGameOver();
+        else { switchPanel('rps'); updateRPSUI(); }
+    }
+
+    function checkGameOver() {
+        let h = `<h3>【任務成就報告】</h3><ul>`;
+        state.players.forEach(p => {
+            let win = false;
+            if (p.originalIdx === 0) win = p.flags >= 5;
+            else if (p.originalIdx === 1) win = p.flags >= 2 && p.weapons >= 3;
+            else if (p.originalIdx === 2) win = p.words === 4 && p.timesAttacked === 0;
+            else if (p.originalIdx === 3) win = p.weapons >= 5 && p.attackCount > 0;
+            h += `<li style="margin-bottom:8px;"><b>${p.name}</b>：<span style="color:${win ? "#27ae60" : "#c0392b"}; font-weight:bold;">${win ? "成功" : "失敗"}</span></li>`;
+        });
+        h += `</ul><hr>`;
+        let sit = { title: "天下太平", desc: "秩序維持。", color: "#27ae60" };
+        if (state.peaceIndex >= 12) sit = { title: "世界大戰", desc: "衝突爆發，秩序瓦解。", color: "#c0392b" };
+        else if (state.peaceIndex >= 7) sit = { title: "局勢動盪", desc: "和平極度脆弱。", color: "#d35400" };
+        h += `<div style="background: ${sit.color}15; padding: 10px; border-left: 5px solid ${sit.color};"><h4>結果：${sit.title}</h4><p>${sit.desc}</p></div>`;
+        document.getElementById('stats-msg').innerHTML = h; switchPanel('gameover');
+    }
+
+    function showWarLog() {
+        const first = state.warLog.find(l => l.action.includes("攻擊"));
+        let maxAtk = -1, maxN = "無", minAtk = Infinity, minN = "無";
+        state.players.forEach(p => {
+            if (p.attackCount > maxAtk) { maxAtk = p.attackCount; maxN = p.name; }
+            if (p.attackCount < minAtk) { minAtk = p.attackCount; minN = p.name; }
+        });
+        document.getElementById('stat-first-shot').textContent = first ? first.country : "無人開火";
+        document.getElementById('stat-max-attacker').textContent = maxAtk > 0 ? `${maxN} (${maxAtk}次)` : "無人攻擊";
+        document.getElementById('stat-peaceful').textContent = `${minN} (${minAtk}次)`;
+        document.getElementById('warlog-body').innerHTML = state.warLog.map(row => `<tr class="${row.type||''}"><td>${row.round}</td><td>${row.country}</td><td>${row.action}</td><td>${row.reason}</td></tr>`).join('');
+        switchPanel('warlog');
+    }
+
+    function getPlayerCenter(p, W, H) {
+        const pos = [{x:0.15, y:0.18}, {x:0.85, y:0.18}, {x:0.15, y:0.82}, {x:0.85, y:0.82}];
+        const c = pos[p.originalIdx];
+        return { cx: W * c.x, cy: H * c.y };
+    }
+
+    function getPreciseJetNose(pIdx, W, H) {
+        const p = state.players[pIdx];
+        const { cx, cy } = getPlayerCenter(p, W, H);
+        const baseRot = Math.atan2(H/2 - cy, W/2 - cx) + Math.PI/2;
+        const scale = 0.85;
+
+        const totalShields = p.shields + p.destroyedShields;
+        const sr = 100 + (totalShields > 0 ? (totalShields - 1) * 18 : -18);
+        const weaponRadius = sr + 40;
+        const totalWeapons = p.weapons + p.destroyedWeapons;
+        
+        const i = Math.max(0, p.weapons - 1);
+        const weaponOrbitAngle = -Math.PI/2 + (i - (totalWeapons-1)/2)*0.4;
+        
+        const orbitLX = Math.cos(weaponOrbitAngle) * weaponRadius;
+        const orbitLY = Math.sin(weaponOrbitAngle) * weaponRadius;
+
+        const jetLocalRot = weaponOrbitAngle + Math.PI/2;
+
+        const noseLX = 0, noseLY = -18;
+
+        const noseInBaseX = orbitLX + (noseLX * Math.cos(jetLocalRot) - noseLY * Math.sin(jetLocalRot));
+        const noseInBaseY = orbitLY + (noseLX * Math.sin(jetLocalRot) + noseLY * Math.cos(jetLocalRot));
+
+        const finalX = cx + (noseInBaseX * Math.cos(baseRot) - noseInBaseY * Math.sin(baseRot)) * scale;
+        const finalY = cy + (noseInBaseX * Math.sin(baseRot) + noseInBaseY * Math.cos(baseRot)) * scale;
+
+        return { x: finalX, y: finalY };
+    }
+
+    function getPreciseHitPoint(tIdx, W, H) {
+        const t = state.players[tIdx];
+        const { cx, cy } = getPlayerCenter(t, W, H);
+        const baseRot = Math.atan2(H/2 - cy, W/2 - cx) + Math.PI/2;
+        const scale = 0.85;
+        let lx = 0, ly = 0;
+        if (t.shields > 0) { ly = -(100 + (t.shields - 1) * 18); }
+        else if (t.flags > 0) { lx = -45 + (t.flags - 1) * 22; ly = -70; }
+        else {
+            const wordsPos = [{x:-20,y:-20},{x:20,y:-20},{x:-20,y:20},{x:20,y:20}];
+            const wp = wordsPos[Math.min(3, 4 - t.words)]; lx = wp.x; ly = wp.y;
+        }
+        return {
+            x: cx + (lx * Math.cos(baseRot) - ly * Math.sin(baseRot)) * scale,
+            y: cy + (lx * Math.sin(baseRot) + ly * Math.cos(baseRot)) * scale
+        };
+    }
+
+    function renderCanvas() {
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        const W = canvas.width, H = canvas.height;
+        ctx.strokeStyle = '#ccc'; ctx.setLineDash([10, 15]);
+        ctx.beginPath(); ctx.moveTo(0,0); ctx.lineTo(W,H); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(W,0); ctx.lineTo(0,H); ctx.stroke();
+        ctx.setLineDash([]);
+        state.pastShots.forEach(s => {
+            ctx.save(); ctx.strokeStyle = s.color; ctx.lineWidth = 1.2; ctx.setLineDash([8,6]);
+            ctx.beginPath(); ctx.moveTo(s.start.x, s.start.y); ctx.lineTo(s.end.x, s.end.y); ctx.stroke(); ctx.restore();
+        });
+        state.players.forEach(p => drawPlayerFort(ctx, p, W, H));
+    }
+
+    function drawHandDrawnLine(ctx, x1, y1, x2, y2, jitter = 1.2) {
+        ctx.beginPath(); const segments = Math.max(2, Math.floor(Math.sqrt((x2-x1)**2+(y2-y1)**2)/10));
+        ctx.moveTo(x1, y1);
+        for(let i=1; i<=segments; i++){
+            let tx = x1 + (x2-x1)*(i/segments), ty = y1 + (y2-y1)*(i/segments);
+            if(i<segments){ tx+=(Math.random()-0.5)*jitter; ty+=(Math.random()-0.5)*jitter; }
+            ctx.lineTo(tx, ty);
+        } ctx.stroke();
+    }
+
+    function drawFireEffect(ctx, x, y, size = 15) {
+        const flick = (Math.sin(state.animFrame * 0.5) + 1) * 0.5;
+        ctx.save(); ctx.translate(x, y);
+        ctx.fillStyle = `rgba(255, 69, 0, ${0.4 + flick * 0.4})`;
+        ctx.beginPath(); ctx.arc(0, 0, size * (0.8 + flick * 0.4), 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = `rgba(255, 215, 0, ${0.6 + flick * 0.4})`;
+        ctx.beginPath(); ctx.arc(0, 0, size * (0.4 + flick * 0.3), 0, Math.PI * 2); ctx.fill();
+        ctx.restore();
+    }
+
+    function drawCross(ctx, x, y, size = 12, withFire = false) {
+        ctx.save(); ctx.strokeStyle = 'red'; ctx.lineWidth = 2;
+        drawHandDrawnLine(ctx, x-size, y-size, x+size, y+size);
+        drawHandDrawnLine(ctx, x+size, y-size, x-size, y+size);
+        ctx.restore(); if(withFire) drawFireEffect(ctx, x, y, size);
+    }
+
+    function drawPlayerFort(ctx, p, W, H) {
+        const { cx, cy } = getPlayerCenter(p, W, H);
+        ctx.save(); ctx.translate(cx, cy); ctx.scale(0.85, 0.85);
+        const baseRot = Math.atan2(H/2 - cy, W/2 - cx) + Math.PI/2;
+        ctx.rotate(baseRot);
+        ctx.strokeStyle = p.color; ctx.fillStyle = p.color; ctx.font = '22px Kaiti'; ctx.textAlign = 'center';
+        ctx.fillText(p.name, 0, 105);
+        if(!p.isAlive) drawCross(ctx, 0, 0, 45, true);
+        
+        ctx.lineWidth = 2;
+        drawHandDrawnLine(ctx, -40, -40, 40, -40); drawHandDrawnLine(ctx, 40, -40, 40, 40);
+        drawHandDrawnLine(ctx, 40, 40, -40, 40); drawHandDrawnLine(ctx, -40, 40, -40, -40);
+        drawHandDrawnLine(ctx, 0, -40, 0, 40); drawHandDrawnLine(ctx, -40, 0, 40, 0);
+        const words = ["天","下","太","平"], off = [{x:-20,y:-20},{x:20,y:-20},{x:-20,y:20},{x:20,y:20}];
+        ctx.font = '28px "標楷體"';
+        words.forEach((w, i) => { ctx.fillText(w, off[i].x, off[i].y+10); if(i >= p.words) drawCross(ctx, off[i].x, off[i].y, 14, true); });
+        
+        for(let i=0; i<p.flags + p.destroyedFlags; i++) {
+            let fx = -45 + i*22; 
+            ctx.beginPath(); ctx.moveTo(fx, -50); ctx.lineTo(fx, -80); ctx.stroke();
+            ctx.beginPath(); ctx.moveTo(fx, -80); ctx.lineTo(fx + 15, -70); ctx.lineTo(fx, -60); ctx.stroke();
+            if(i >= p.flags) drawCross(ctx, fx+7, -70, 8, true);
+        }
+        
+        let sr = 80;
+        const totalShields = p.shields + p.destroyedShields;
+        for(let i=0; i<totalShields; i++) {
+            const r = 100 + i*18; sr = r;
+            ctx.beginPath(); ctx.arc(0, 0, r, Math.PI, 0); ctx.stroke();
+            if(i >= p.shields) drawCross(ctx, 0, -r, 12, true);
+        }
+        
+        const wr = sr + 40;
+        const totalWeapons = p.weapons + p.destroyedWeapons;
+        for(let i=0; i<totalWeapons; i++) {
+            const a = -Math.PI/2 + (i - (totalWeapons-1)/2)*0.4;
+            const wx = Math.cos(a)*wr, wy = Math.sin(a)*wr;
+            ctx.save(); ctx.translate(wx, wy); ctx.rotate(a + Math.PI/2);
+            ctx.beginPath();
+            ctx.moveTo(0, -18); ctx.lineTo(5, -4); ctx.lineTo(16, 5); ctx.lineTo(5, 5); 
+            ctx.lineTo(7, 14); ctx.lineTo(0, 11); ctx.lineTo(-7, 14); ctx.lineTo(-5, 5); 
+            ctx.lineTo(-16, 5); ctx.lineTo(-5, -4); ctx.closePath(); ctx.stroke();
+            if(i >= p.weapons) drawCross(ctx, 0, 0, 12, true);
+            ctx.restore();
+        }
+        ctx.restore();
+    }
+
+    function playAttackAnimation(aIdx, tIdx, onComplete) {
+        const W = canvas.width, H = canvas.height;
+        const a = state.players[aIdx];
+        const start = getPreciseJetNose(aIdx, W, H);
+        const end = getPreciseHitPoint(tIdx, W, H);
+        let p = 0; 
+        function anim() {
+            p += 0.07; renderCanvas();
+            ctx.save(); ctx.strokeStyle = a.color; ctx.lineWidth = 3; ctx.setLineDash([8,5]);
+            ctx.beginPath(); ctx.moveTo(start.x, start.y);
+            const midX = (start.x + end.x) / 2 + Math.sin(p * 20) * 15;
+            const midY = (start.y + end.y) / 2 + Math.cos(p * 20) * 15;
+            ctx.quadraticCurveTo(midX, midY, start.x + (end.x-start.x)*p, start.y + (end.y-start.y)*p);
+            ctx.stroke(); ctx.restore();
+            if(p < 1) requestAnimationFrame(anim);
+            else { state.pastShots.push({ start, end, color: a.color }); onComplete(); }
+        } anim();
+    }
+
+    function cancelTurn() { switchPanel('rps'); }
+    function toggleUI() { document.body.classList.toggle('ui-hidden'); }
+    function cancelAttackReason() { setupActionPanel(); }
+    function hideWarLog() { switchPanel(state.currentRound > state.maxRounds ? 'gameover' : 'rps'); }
+    resizeCanvas();
+</script>
+</body>
+</html>
